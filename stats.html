@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Statistics - Fruit Advisor</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="navbar">
+        <div class="logo">🍎 FruitAdvisor</div>
+        <div class="nav-links">
+            <a href="index.html">Home</a>
+            <a href="stats.html" class="active">Statistics</a>
+        </div>
+    </div>
+
+    <div class="container">
+        <h1>Nutrition Statistics</h1>
+        <p class="subtitle">Meaningful calculations from fruit data</p>
+
+        <div class="stats-cards" id="statsContainer">
+            <div class="stat-card">
+                <h3>Average Calories</h3>
+                <p id="avgCalories">Loading...</p>
+            </div>
+            <div class="stat-card">
+                <h3>Highest Sugar Fruit</h3>
+                <p id="highestSugar">Loading...</p>
+            </div>
+            <div class="stat-card">
+                <h3>Total Fruits</h3>
+                <p id="totalFruits">Loading...</p>
+            </div>
+            <div class="stat-card">
+                <h3>Avg Sugar Content</h3>
+                <p id="avgSugar">Loading...</p>
+            </div>
+            <div class="stat-card">
+                <h3>Avg Protein</h3>
+                <p id="avgProtein">Loading...</p>
+            </div>
+            <div class="stat-card">
+                <h3>Low Calorie Fruits</h3>
+                <p id="lowCalorieCount">Loading...</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function loadStats() {
+            try {
+                // Get API data
+                const response = await fetch('https://www.fruityvice.com/api/fruit/all');
+                const data = await response.json();
+                
+                const fruits = data.map(f => f.nutritions || {});
+                
+                // Calculate average calories
+                const calories = fruits.map(f => f.calories || 0);
+                const avgCal = calories.reduce((a, b) => a + b, 0) / calories.length;
+                document.getElementById('avgCalories').textContent = avgCal.toFixed(1) + ' kcal';
+                
+                // Find highest sugar fruit
+                const sugarFruits = data.map(f => ({
+                    name: f.name,
+                    sugar: f.nutritions?.sugar || 0
+                }));
+                const highest = sugarFruits.reduce((max, f) => f.sugar > max.sugar ? f : max, sugarFruits[0]);
+                document.getElementById('highestSugar').textContent = `${highest.name} (${highest.sugar}g)`;
+                
+                // Total fruits
+                document.getElementById('totalFruits').textContent = data.length;
+                
+                // Average sugar
+                const sugars = fruits.map(f => f.sugar || 0);
+                const avgSugar = sugars.reduce((a, b) => a + b, 0) / sugars.length;
+                document.getElementById('avgSugar').textContent = avgSugar.toFixed(1) + 'g';
+                
+                // Average protein
+                const proteins = fruits.map(f => f.protein || 0);
+                const avgProtein = proteins.reduce((a, b) => a + b, 0) / proteins.length;
+                document.getElementById('avgProtein').textContent = avgProtein.toFixed(1) + 'g';
+                
+                // Low calorie fruits (<50)
+                const lowCal = fruits.filter(f => f.calories < 50).length;
+                document.getElementById('lowCalorieCount').textContent = lowCal;
+                
+            } catch (error) {
+                document.getElementById('statsContainer').innerHTML = 
+                    '<div class="error">Failed to load statistics</div>';
+            }
+        }
+        
+        document.addEventListener('DOMContentLoaded', loadStats);
+    </script>
+</body>
+</html>

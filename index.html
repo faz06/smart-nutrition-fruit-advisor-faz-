@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Smart Nutrition Fruit Advisor</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        /* Modal styles */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+        }
+        
+        .modal-content {
+            background-color: white;
+            margin: 20% auto;
+            padding: 20px;
+            border-radius: 10px;
+            width: 300px;
+            text-align: center;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+        
+        .modal input {
+            width: 100%;
+            padding: 10px;
+            margin: 15px 0;
+            border: 2px solid #764ba2;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+        
+        .modal button {
+            padding: 10px 20px;
+            margin: 0 5px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        .modal-save {
+            background-color: #4caf50;
+            color: white;
+        }
+        
+        .modal-cancel {
+            background-color: #f44336;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <div class="logo">🍎 FruitAdvisor</div>
+        <div class="nav-links">
+            <a href="index.html" class="active">Home</a>
+            <a href="stats.html">Statistics</a>
+        </div>
+    </div>
+
+    <div class="container">
+        <h1>Smart Nutrition Fruit Advisor</h1>
+        
+        <!-- Search Bar -->
+        <div class="search-section">
+            <input type="text" id="searchInput" placeholder="Search fruit...">
+            <button id="searchBtn">Search</button>
+        </div>
+
+        <!-- Filter Buttons -->
+        <div class="filter-buttons">
+            <button class="filter-btn active" data-filter="all">All</button>
+            <button class="filter-btn" data-filter="low-sugar">Low Sugar (<10g)</button>
+            <button class="filter-btn" data-filter="high-protein">High Protein (>1g)</button>
+        </div>
+
+        <!-- Add Custom Fruit Form (CREATE) -->
+        <div class="add-fruit-section">
+            <h3>➕ Add Custom Fruit (CREATE)</h3>
+            <div class="add-form">
+                <input type="text" id="fruitName" placeholder="Fruit name">
+                <input type="number" id="fruitCalories" placeholder="Calories">
+                <input type="number" id="fruitSugar" placeholder="Sugar (g)">
+                <input type="number" id="fruitProtein" placeholder="Protein (g)">
+                <button id="addFruitBtn">Add Fruit</button>
+            </div>
+        </div>
+
+        <!-- Fruits Grid -->
+        <h2>Fruits List</h2>
+        <div class="fruits-grid" id="fruitsGrid">
+            <!-- Fruits loaded here -->
+        </div>
+    </div>
+
+    <!-- Edit Modal (instead of prompt) -->
+    <div id="editModal" class="modal">
+        <div class="modal-content">
+            <h3>Edit Fruit Name</h3>
+            <input type="text" id="editName" placeholder="Enter new name">
+            <div>
+                <button class="modal-save" id="saveEditBtn">Save</button>
+                <button class="modal-cancel" id="cancelEditBtn">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== GLOBAL VARIABLES ====================
+        let allFruits = [];
+        let customFruits = [];
+        let currentFilter = 'all';
+        let currentEditId = null;
+
+        // Load custom fruits from localStorage on startup
+        function loadCustomFruits() {
+            const saved = localStorage.getItem('customFruits');
+            if (saved) {
+                customFruits = JSON.parse(saved);
+            } else {
+                customFruits = [];
+            }
+        }
+
+        // Save custom fruits to localStorage
+        function saveCustomFruits() {
+            localStorage.setItem('customFruits', JSON.stringify(customFruits));
+        }
+
+        // ==================== FETCH FROM API (READ) ====================
+        async function fetchFruits() {
+            try {
+                const response = await fetch('https://www.fruityvice.com/api/fruit/all');
+                const data = await response.json();
+                
+                allFruits = data.map(fruit => ({
+                    id: 'api_' + fruit.id,
+                    name: fruit.name,
+                    calories: fruit.nutritions?.calories || 0,
+                    sugar: fruit.nutritions?.sugar || 0,
+                    protein: fruit.nutritions?.protein || 0,
+                    type: 'api'
+                }));
+                
+                renderFruits();
+            } catch (error) {
+                alert('Failed to load fruits from API. Using custom fruits only.');
+                renderFruits();
+            }
+        }
+
+        // ==================== RENDER FRUITS (READ) ====================
+        function renderFruits() {
+            const grid = document.getElementById('fruitsGrid');
+            
+            // Load latest custom fruits
+            loadCustomFruits();
+            
+            // Combine API fruits and custom fruits
+            let allDisplayFruits = [...allFruits, ...customFruits];
+            
+            // Apply filter
+            if (currentFilter === 'low-sugar') {
+                allDisplayFruits = allDisplayFruits.filter(f => f.sugar < 10);
+            } else if (currentFilter === 'high-protein') {
+                allDisplayFruits = allDisplayFruits.filter(f => f.protein > 1);
+            }
+            
+            // Apply search
+            const searchTerm = document.getElementById('searchInput')?.value.toLowerCase();
+            if (searchTerm) {
+                allDisplayFruits = allDisplayFruits.filter(f => 
+                    f.name.toLowerCase().includes(searchTerm)
+                );
+            }
+            
+            if (allDisplayFruits.length === 0) {
+                grid.innerHTML = '<div class="error">No fruits found</div>';
+                return;
+            }
+            
+            let html = '';
+            for (let fruit of allDisplayFruits) {
+                html += `
+                    <div class="fruit-card" data-id="${fruit.id}" data-type="${fruit.type || 'api'}">
+                        <h3>${fruit.name} ${fruit.type === 'custom' ? '✨' : ''}</h3>
+                        <div class="nutrition-info">
+                            <p>Calories: <span>${fruit.calories}</span></p>
+                            <p>Sugar: <span>${fruit.sugar}g</span></p>
+                            <p>Protein: <span>${fruit.protein}g</span></p>
+                        </div>
+                `;
+                
+                if (fruit.type === 'custom') {
+                    html += `
+                        <div class="button-group">
+                            <button class="edit-btn">✏️ Edit (UPDATE)</button>
+                            <button class="delete-btn">🗑️ Delete (DELETE)</button>
+                        </div>
+                    `;
+                }
+                
+                html += `</div>`;
+            }
+            
+            grid.innerHTML = html;
+            
+            // Add event listeners to the buttons AFTER they're created
+            addButtonListeners();
+        }
+
+        // ==================== ADD EVENT LISTENERS ====================
+        function addButtonListeners() {
+            // Edit buttons
+            document.querySelectorAll('.edit-btn').forEach(button => {
+                button.addEventListener('click', function(e) {
+                    // Find the parent fruit card
+                    const fruitCard = this.closest('.fruit-card');
+                    const fruitId = fruitCard.dataset.id;
+                    const fruitName = fruitCard.querySelector('h3').innerText.replace(' ✨', '');
+                    
+                    // Show edit modal instead of prompt
+                    showEditModal(fruitId, fruitName);
+                });
+            });
+            
+            // Delete buttons
+            document.querySelectorAll('.delete-btn').forEach(button => {
+                button.addEventListener('click', function(e) {
+                    // Find the parent fruit card
+                    const fruitCard = this.closest('.fruit-card');
+                    const fruitId = fruitCard.dataset.id;
+                    const fruitName = fruitCard.querySelector('h3').innerText.replace(' ✨', '');
+                    
+                    deleteFruit(fruitId, fruitName);
+                });
+            });
+        }
+
+        // ==================== SHOW EDIT MODAL ====================
+        function showEditModal(id, currentName) {
+            currentEditId = id;
+            document.getElementById('editName').value = currentName;
+            document.getElementById('editModal').style.display = 'block';
+        }
+
+        // ==================== HIDE EDIT MODAL ====================
+        function hideEditModal() {
+            document.getElementById('editModal').style.display = 'none';
+            currentEditId = null;
+        }
+
+        // ==================== UPDATE ====================
+        function saveEdit() {
+            const newName = document.getElementById('editName').value.trim();
+            
+            if (!newName) {
+                alert('Name cannot be empty!');
+                return;
+            }
+            
+            // Find and update the fruit
+            let found = false;
+            for (let i = 0; i < customFruits.length; i++) {
+                if (customFruits[i].id === currentEditId) {
+                    customFruits[i].name = newName;
+                    found = true;
+                    break;
+                }
+            }
+            
+            if (found) {
+                // Save to localStorage
+                saveCustomFruits();
+                
+                // Refresh display
+                renderFruits();
+                
+                // Hide modal
+                hideEditModal();
+                
+                // Show feedback
+                alert('✅ Fruit updated to "' + newName + '"! (UPDATE operation)');
+            } else {
+                alert('Error: Fruit not found!');
+                hideEditModal();
+            }
+        }
+
+        // ==================== CREATE ====================
+        function addCustomFruit() {
+            // Get form values
+            const name = document.getElementById('fruitName').value;
+            const calories = document.getElementById('fruitCalories').value;
+            const sugar = document.getElementById('fruitSugar').value;
+            const protein = document.getElementById('fruitProtein').value;
+            
+            // Validate
+            if (!name || !calories || !sugar || !protein) {
+                alert('Please fill all fields!');
+                return;
+            }
+            
+            // Create new fruit object with unique ID
+            const newFruit = {
+                id: 'custom_' + Date.now(),
+                name: name,
+                calories: parseFloat(calories),
+                sugar: parseFloat(sugar),
+                protein: parseFloat(protein),
+                type: 'custom'
+            };
+            
+            // Add to array and save
+            customFruits.push(newFruit);
+            saveCustomFruits();
+            
+            // Clear form
+            document.getElementById('fruitName').value = '';
+            document.getElementById('fruitCalories').value = '';
+            document.getElementById('fruitSugar').value = '';
+            document.getElementById('fruitProtein').value = '';
+            
+            // Refresh display
+            renderFruits();
+            
+            // Show feedback
+            alert('✅ Fruit added successfully! (CREATE operation)');
+        }
+
+        // ==================== DELETE ====================
+        function deleteFruit(id, name) {
+            // Confirm deletion
+            if (confirm('Are you sure you want to delete "' + name + '"?')) {
+                // Filter out the fruit
+                customFruits = customFruits.filter(f => f.id !== id);
+                
+                // Save to localStorage
+                saveCustomFruits();
+                
+                // Refresh display
+                renderFruits();
+                
+                // Show feedback
+                alert('✅ Fruit deleted! (DELETE operation)');
+            }
+        }
+
+        // ==================== EVENT LISTENERS ====================
+        document.addEventListener('DOMContentLoaded', () => {
+            loadCustomFruits();
+            fetchFruits();
+            
+            // Search button
+            document.getElementById('searchBtn').addEventListener('click', renderFruits);
+            
+            // Search input (real-time)
+            document.getElementById('searchInput').addEventListener('input', renderFruits);
+            
+            // Filter buttons
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+                    e.target.classList.add('active');
+                    currentFilter = e.target.dataset.filter;
+                    renderFruits();
+                });
+            });
+            
+            // Add fruit button
+            document.getElementById('addFruitBtn').addEventListener('click', addCustomFruit);
+            
+            // Modal buttons
+            document.getElementById('saveEditBtn').addEventListener('click', saveEdit);
+            document.getElementById('cancelEditBtn').addEventListener('click', hideEditModal);
+            
+            // Click outside modal to close
+            window.addEventListener('click', (e) => {
+                if (e.target === document.getElementById('editModal')) {
+                    hideEditModal();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
